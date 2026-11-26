@@ -7,6 +7,24 @@ and deterministic ranking, built to stay responsive while you type.
 
 ![Floodlight finding Calculator from the typo "calcualtor"](docs/images/floodlight.png)
 
+## v2.0.1
+
+This update reduces diagnostic logging and search overhead while preserving the matching and
+ranking rules.
+
+- **Append-based trace logging.** With `--trace`, each new line is appended. The logger creates
+  its directory, starts a fresh log for each process, and reports a write failure once before
+  disabling further logging.
+- **Less work per search.** The top-results search no longer repeats a first-letter check that
+  its index bucket already guarantees. Candidate selection and result ordering stay the same.
+
+Release builds and core self-tests passed. A local comparison also returned identical ordered
+results in 336 before-and-after cases. Local core-search measurements showed lower p95 latency;
+they do not measure keyboard-to-screen delay or establish a speed advantage over other launchers.
+
+The application benchmark below records the earlier implementation. It has not been rerun for
+v2.0.1.
+
 ## Trying Floodlight
 
 Requires macOS 14 or later and the Xcode command line tools.
