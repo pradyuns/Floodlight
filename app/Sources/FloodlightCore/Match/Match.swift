@@ -24,14 +24,14 @@ public func match(_ query: String, in index: IndexSnapshot) -> [Candidate] {
     let q = Normalized(query)
     guard !q.compact.isEmpty else { return [] }
     return index.entries.compactMap { entry in
-        classify(q, entry).map { Candidate(item: entry.item, matchClass: $0.0, penalty: $0.1, name: entry.title.compact) }
+        if !entry.isLaunchable, let first = q.compact.first, !entry.wordStarts.contains(first) { return nil }
+        return classify(q, entry).map { Candidate(item: entry.item, matchClass: $0.0, penalty: $0.1, name: entry.title.compact) }
     }
 }
 
 func classify(_ q: Normalized, _ entry: Entry) -> (MatchClass, Int)? {
     let t = entry.title
     let qc = q.compact
-    if !entry.isLaunchable, let first = qc.first, !entry.wordStarts.contains(first) { return nil }
     if t.compact == qc || entry.fullName == qc || entry.aliasNames.contains(where: { $0.compact == qc }) {
         return (.exactFull, 0)
     }

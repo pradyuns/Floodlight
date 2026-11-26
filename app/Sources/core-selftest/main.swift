@@ -105,6 +105,54 @@ for q in ["c", "ca", "a", "time", "voic", "s", "doc"] {
     }
 }
 
+let routes = [
+    Item(id: "route:file", title: "Alpha Beta Project.txt", kind: .file, path: "/fixture/project.txt",
+         keywords: ["reference archive"], aliases: ["Quick Atlas"]),
+    Item(id: "route:folder", title: "Amber Harbor", kind: .folder, path: "/fixture/harbor",
+         keywords: ["shared records"], aliases: ["Quiet Bay"]),
+    Item(id: "route:unicode-a", title: "Cafe\u{301} Notes", kind: .folder, path: "/fixture/notes-a"),
+    Item(id: "route:unicode-b", title: "Café Notes", kind: .folder, path: "/fixture/notes-b"),
+    Item(id: "route:alphabetical-a", title: "Cáb", kind: .folder, path: "/fixture/cab"),
+    Item(id: "route:alphabetical-b", title: "Cat", kind: .folder, path: "/fixture/cat"),
+    Item(id: "route:characters", title: "東京 資料", kind: .file, path: "/fixture/characters.txt"),
+]
+let routeIndex = IndexSnapshot(routes)
+func routeClass(_ query: String, _ id: String) -> MatchClass? {
+    match(query, in: routeIndex).first { $0.item.id == id }?.matchClass
+}
+check(routeClass("abp", "route:file") == .initials, "file initials remain searchable")
+check(routeClass("ah", "route:folder") == .initials, "folder initials remain searchable")
+check(routeClass("al be", "route:file") == .titlePrefix, "multiword abbreviation starts at the title")
+check(routeClass("be pr", "route:file") == .wordPrefix, "multiword abbreviation starts at a later word")
+check(routeClass("alpha beta project.txt", "route:file") == .exactFull, "full filename extension is an exact match")
+check(routeClass("alpha beta project.t", "route:file") == .titlePrefix, "partial filename extension stays a prefix")
+check(routeClass("txt", "route:file") == .keyword, "file extension remains a keyword")
+check(routeClass("quick atlas", "route:file") == .exactFull, "file alias remains an exact match")
+check(routeClass("qui at", "route:file") == .titlePrefix, "file alias accepts multiword abbreviation")
+check(routeClass("quiet bay", "route:folder") == .exactFull, "folder alias remains an exact match")
+check(routeClass("atlas", "route:file") == nil, "a later alias word alone does not create a match")
+check(routeClass("archive", "route:file") == .keyword, "later keyword words remain searchable")
+check(routeClass("records", "route:folder") == .keyword, "folder keywords remain searchable")
+check(routeClass("東資", "route:characters") == .initials, "initials preserve Unicode Characters")
+check(Normalized("Cafe\u{301} Notes") == Normalized("CAFÉ NOTES"), "composed and decomposed accents normalize equally")
+check(search("cafe notes", in: routeIndex, frecency: [:]).map(\.id) == ["route:unicode-a", "route:unicode-b"],
+      "normalized names tie by item id")
+check(Array(search("ca", in: routeIndex, frecency: [:]).prefix(2)).map(\.id) == ["route:alphabetical-a", "route:alphabetical-b"],
+      "equal-length normalized names sort alphabetically")
+let routeScores: Frecency = ["route:unicode-b": 42, "route:alphabetical-b": 100]
+check(search("cafe notes", in: routeIndex, frecency: routeScores, limit: 1).first?.id == "route:unicode-b",
+      "limited search uses nonempty frecency to break normalized-name ties")
+for q in ["abp", "ah", "al be", "be pr", "alpha beta project.txt", "alpha beta project.t", "txt",
+          "quick atlas", "qui at", "quiet bay", "atlas", "archive", "records", "東資", "cafe notes", "ca", "", "   "] {
+    for scores in [Frecency(), routeScores] {
+        let reference = search(q, in: routeIndex, frecency: scores)
+        for limit in [-2, 0, 1, 3, 20] {
+            check(search(q, in: routeIndex, frecency: scores, limit: limit) == Array(reference.prefix(max(0, limit))),
+                  "route reference equality for \(q), limit \(limit), scored \(!scores.isEmpty)")
+        }
+    }
+}
+
 // The fast search equals the reference (full scan + full ranking) on a large synthetic index.
 struct Seeded: RandomNumberGenerator {
     var state: UInt64
@@ -113,7 +161,7 @@ struct Seeded: RandomNumberGenerator {
 var seeded = Seeded(state: 2026)
 let syllables = ["ca", "lc", "ul", "at", "or", "te", "rm", "in", "al", "do", "cu", "me", "nt", "vo", "ic", "ma", "ps", "re", "ad", "x"]
 let exts = ["txt", "md", "png", "js", "css", "pdf", ""]
-var synthetic: [Item] = apps + panes
+var synthetic: [Item] = apps + panes + routes
 for i in 0..<20_000 {
     let words = (0..<Int.random(in: 1...3, using: &seeded)).map { _ in
         (0..<Int.random(in: 1...3, using: &seeded)).map { _ in syllables.randomElement(using: &seeded)! }.joined()
