@@ -108,19 +108,35 @@ final class IconCache {
 @MainActor
 enum Trace {
     static let enabled = CommandLine.arguments.contains("--trace")
-    static var lines: [String] = []
+    private static var file: FileHandle?
+    private static var failed = false
 
     static func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     static func ms(_ from: TimeInterval, _ to: TimeInterval) -> String { String(format: "%.1f", (to - from) * 1000) }
 
     static func log(_ line: String) {
-        guard enabled else { return }
-        lines.append(line)
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Floodlight")
-        try? (lines.joined(separator: "\n") + "\n").write(to: dir.appendingPathComponent("trace.log"),
-                                                             atomically: true, encoding: .utf8)
+        guard enabled, !failed else { return }
+        do {
+            if file == nil {
+                let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                    .appendingPathComponent("Floodlight")
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let url = dir.appendingPathComponent("trace.log")
+                if !FileManager.default.fileExists(atPath: url.path),
+                   !FileManager.default.createFile(atPath: url.path, contents: nil) {
+                    throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path])
+                }
+                file = try FileHandle(forWritingTo: url)
+                try file?.truncate(atOffset: 0)
+            }
+            try file?.write(contentsOf: Data((line + "\n").utf8))
+        } catch {
+            failed = true
+            try? file?.close()
+            file = nil
+            try? FileHandle.standardError.write(contentsOf: Data("Floodlight trace disabled: \(error)\n".utf8))
+        }
     }
 }
 
